@@ -32,6 +32,19 @@ export function isClipboardShortcut(code, mods) {
   return null;
 }
 
+// The host reads one text frame at a time, so long text goes in pieces.
+export function sendText(send, value) {
+  let chunk = '';
+  for (const character of value) {
+    if (chunk.length + character.length > 1024) {
+      send({ type: 'text', text: chunk });
+      chunk = '';
+    }
+    chunk += character;
+  }
+  if (chunk) send({ type: 'text', text: chunk });
+}
+
 export function installSoftKeyboard({
   stage,
   softKeyboard,
@@ -97,15 +110,7 @@ export function installSoftKeyboard({
           keyTap(code);
         }
       } else {
-        let chunk = '';
-        for (const character of value) {
-          if (chunk.length + character.length > 1024) {
-            send({ type: 'text', text: chunk });
-            chunk = '';
-          }
-          chunk += character;
-        }
-        if (chunk) send({ type: 'text', text: chunk });
+        sendText(send, value);
         if (latched.size) clearLatched?.();
       }
     }

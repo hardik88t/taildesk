@@ -597,6 +597,7 @@ function startViewer() {
     zoom,
     touchViewer,
     stage,
+    video,
     touchCursor: $('touchCursor'),
     softKeyboard: $('softKeyboard'),
     mode: () => (prefs?.touch === 'direct' ? 'direct' : 'mouse'),
@@ -667,6 +668,7 @@ function startViewer() {
     save,
     closePanel: panels.closePanel,
     restoreStageFocus,
+    showToast: (msg, ms) => transfer.showToast(msg, ms),
   });
 
   window.addEventListener('popstate', load);
