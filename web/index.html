@@ -14,19 +14,23 @@
     <link rel="modulepreload" href="/app.js" />
     <link rel="modulepreload" href="/api.js" />
     <link rel="modulepreload" href="/codec.js" />
+    <link rel="modulepreload" href="/control-deck.js" />
     <link rel="modulepreload" href="/display-mode.js" />
     <link rel="modulepreload" href="/display-switcher.js" />
+    <link rel="modulepreload" href="/feel.js" />
     <link rel="modulepreload" href="/i18n.js" />
     <link rel="modulepreload" href="/input.js" />
     <link rel="modulepreload" href="/input-sender.js" />
     <link rel="modulepreload" href="/input-soft-keyboard.js" />
     <link rel="modulepreload" href="/input-touch.js" />
+    <link rel="modulepreload" href="/magnifier.js" />
     <link rel="modulepreload" href="/mobile-ui.js" />
     <link rel="modulepreload" href="/overlay.js" />
     <link rel="modulepreload" href="/panel-stream.js" />
     <link rel="modulepreload" href="/panels.js" />
     <link rel="modulepreload" href="/presentation-watchdog.js" />
     <link rel="modulepreload" href="/session.js" />
+    <link rel="modulepreload" href="/shortcuts.js" />
     <link rel="modulepreload" href="/transfer.js" />
     <link rel="modulepreload" href="/transfer-clipboard.js" />
     <link rel="modulepreload" href="/transfer-queue.js" />
@@ -132,6 +136,15 @@
           <path d="M4.25 6.5h.5M7 6.5h.5M9.75 6.5h.5M11.75 6.5h.5M5 9.5h6" />
         </svg>
       </button>
+      <button id="deckButton" class="touch-only" type="button" aria-label="Open controls" data-i18n-aria="deck.open" hidden>
+        <svg class="icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <rect x="2" y="2" width="5" height="5" rx="1.25" />
+          <rect x="9" y="2" width="5" height="5" rx="1.25" />
+          <rect x="2" y="9" width="5" height="5" rx="1.25" />
+          <path d="M11.5 9.25v4.5M9.25 11.5h4.5" />
+        </svg>
+      </button>
+      <section id="controlDeck" class="touch-only" aria-label="Controls" data-i18n-aria="deck.shortcuts" hidden></section>
       <div id="keyBar" class="touch-only" role="toolbar" aria-label="Special keys" data-i18n-aria="keys.special" hidden></div>
       <div id="connection" role="status">
         <div class="connectionCard">

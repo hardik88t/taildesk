@@ -1,5 +1,5 @@
 import { setReliableChannelCloseHandler } from './input-sender.js';
-import { canSwapCtrlCmd, isClipboardShortcut, isMetaCode, modifierBits, swapCodes, swapModBits } from './input-soft-keyboard.js';
+import { canSwapCtrlCmd, isClipboardShortcut, isMetaCode, modifierBits, sendText, swapCodes, swapModBits } from './input-soft-keyboard.js';
 import { installTouchInput } from './input-touch.js';
 import { extractClipboardData } from './transfer-clipboard.js';
 
@@ -9,7 +9,7 @@ export { canSwapCtrlCmd };
 const buttonBits = [1, 4, 2, 8, 16];
 const clamp = (n) => Math.max(0, Math.min(1, n));
 
-export function installInput({ stage, zoom, touchViewer, touchCursor, softKeyboard, send, cancelPending, mode, getHost, getSwapCtrlCmd, onBeforePaste, onRemoteClipboardAction, pasteTimeoutMs = 10000 }) {
+export function installInput({ stage, video, zoom, touchViewer, touchCursor, softKeyboard, send, cancelPending, mode, getHost, getSwapCtrlCmd, onBeforePaste, onRemoteClipboardAction, pasteTimeoutMs = 10000 }) {
   const rawTransmit = send;
   let wireButtons = 0;
   let flushPendingTapRef = null;
@@ -193,6 +193,10 @@ export function installInput({ stage, zoom, touchViewer, touchCursor, softKeyboa
   const metaChordKeys = new Set();
   const pendingModReleases = new Map();
   const { latched } = state;
+  // Locked modifiers are latched ones that survive a key tap.
+  const locked = new Set();
+  let lastModTap = { code: '', at: -Infinity };
+  let onThreeFingerSwipe = null;
   const swapEnabled = () => Boolean(getSwapCtrlCmd?.() && canSwapCtrlCmd(getHost?.()?.platform, touchViewer));
   const mapWireCode = (code) => (swapEnabled() ? (swapCodes[code] || code) : code);
   const hasPhysicalMeta = () => held.has('MetaLeft') || held.has('MetaRight');
@@ -264,8 +268,9 @@ export function installInput({ stage, zoom, touchViewer, touchCursor, softKeyboa
   }
   function consumeLatched() {
     if (!latched.size) return [];
-    const codes = [...latched];
-    latched.clear();
+    const codes = [...latched].filter((c) => !locked.has(c));
+    if (!codes.length) return [];
+    for (const c of codes) latched.delete(c);
     for (const c of codes) pendingModReleases.set(c, (pendingModReleases.get(c) || 0) + 1);
     onModifiersChange?.();
     return codes;
@@ -283,7 +288,8 @@ export function installInput({ stage, zoom, touchViewer, touchCursor, softKeyboa
       emit('up', c, 0);
     }
   }
-  function clearLatched() {
+  function clearLatched(includeLocked = false) {
+    if (includeLocked) locked.clear();
     const codes = consumeLatched();
     if (!codes.length) return;
     releaseLatchedCodes(codes, (action, code, flags) => key(action, code, flags));
@@ -297,12 +303,25 @@ export function installInput({ stage, zoom, touchViewer, touchCursor, softKeyboa
     if (!modifierBits[code]) return;
     if (latched.has(code)) {
       latched.delete(code);
+      locked.delete(code);
       if (!held.has(code)) key('up', code, 0);
     } else {
       latched.add(code);
       key('down', code, 0);
     }
     onModifiersChange?.();
+  }
+  // One tap holds the modifier for the next key. A quick second tap locks it until tapped again.
+  function tapModifier(code) {
+    const now = performance.now();
+    const again = lastModTap.code === code && now - lastModTap.at < 350;
+    lastModTap = again ? { code: '', at: -Infinity } : { code, at: now };
+    if (again && latched.has(code) && !locked.has(code)) {
+      locked.add(code);
+      onModifiersChange?.();
+      return;
+    }
+    toggleModifier(code);
   }
   function pointAt(clientX, clientY, crop = false) {
     const frame = zoom.frame;
@@ -592,6 +611,7 @@ export function installInput({ stage, zoom, touchViewer, touchCursor, softKeyboa
           metaChordKeys.delete(code);
         }
       }
+      locked.delete(code);
       if (latched.delete(code)) onModifiersChange?.();
     }
     key(down ? 'down' : 'up', wireCode, mods, event.repeat);
@@ -634,6 +654,7 @@ export function installInput({ stage, zoom, touchViewer, touchCursor, softKeyboa
     isSoftKeyboardOpen,
   } = installTouchInput({
     stage,
+    video,
     zoom,
     touchViewer,
     touchCursor,
@@ -655,6 +676,7 @@ export function installInput({ stage, zoom, touchViewer, touchCursor, softKeyboa
     releaseLatchedCodes,
     onBeforePaste,
     onRemoteClipboardAction,
+    onThreeFingerSwipe: (direction) => onThreeFingerSwipe?.(direction),
   });
   flushPendingTapRef = flushPendingTap;
 
@@ -682,6 +704,7 @@ export function installInput({ stage, zoom, touchViewer, touchCursor, softKeyboa
     physicalToWire.clear();
     metaChordKeys.clear();
     latched.clear();
+    locked.clear();
     pendingModReleases.clear();
     if (hadLatched) onModifiersChange?.();
     if (emitWire) {
@@ -723,32 +746,48 @@ export function installInput({ stage, zoom, touchViewer, touchCursor, softKeyboa
       return frame.top + anchorY * frame.height;
     },
     keyTap,
-    keyCombo(modCode, keyCode) {
-      const bit = modifierBits[modCode] || 0;
+    keyCombo(modCodes, keyCode) {
+      const mods = [modCodes].flat();
+      const bits = mods.reduce((mask, code) => mask | (modifierBits[code] || 0), 0);
+      // Ctrl, Cmd/Super, and Ctrl+Shift (terminals) move the clipboard.
+      const usesClipboard = bits === 2 || bits === 8 || bits === 3;
       const consumed = consumeLatched();
       const combo = () => {
-        const pressed = !wireHeld.has(modCode);
-        if (pressed) emitKey('down', modCode, 0);
+        const pressed = mods.filter((code) => !wireHeld.has(code));
+        for (const code of pressed) emitKey('down', code, 0);
         emitKey('down', keyCode, 0);
         emitKey('up', keyCode, 0);
-        if (pressed) emitKey('up', modCode, 0);
+        for (const code of pressed.reverse()) emitKey('up', code, 0);
         if (consumed.length) releaseLatchedCodes(consumed, emitKey);
       };
-      if (onBeforePaste && keyCode === 'KeyV' && (bit === 2 || bit === 8)) {
+      if (onBeforePaste && keyCode === 'KeyV' && usesClipboard) {
         paste(combo, undefined, () => {
           if (consumed.length) releaseLatchedCodes(consumed, emitKey);
         });
       }
-      else if (onRemoteClipboardAction && (keyCode === 'KeyC' || keyCode === 'KeyX') && (bit === 2 || bit === 8)) {
+      else if (onRemoteClipboardAction && (keyCode === 'KeyC' || keyCode === 'KeyX') && usesClipboard) {
         enqueue(() => {
           onRemoteClipboardAction();
           combo();
         });
       } else enqueue(combo);
     },
-    toggleModifier,
+    typeText(text, enter = false) {
+      flushPendingTap();
+      text.split(/\r?\n/).forEach((line, index) => {
+        if (index) keyTap('Enter');
+        sendText(send, line);
+      });
+      if (enter) keyTap('Enter');
+    },
+    tapModifier,
     clearLatched,
     hasModifier: (code) => latched.has(code),
+    isModifierLocked: (code) => locked.has(code),
+    activeModifiers: () => [...latched],
+    set onThreeFingerSwipe(fn) {
+      onThreeFingerSwipe = fn;
+    },
     set onModifiersChange(fn) {
       onModifiersChange = fn;
     },

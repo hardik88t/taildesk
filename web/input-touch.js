@@ -1,5 +1,7 @@
 import { clearPendingWheel } from './input-sender.js';
 import { installSoftKeyboard } from './input-soft-keyboard.js';
+import { feel } from './feel.js';
+import { createMagnifier } from './magnifier.js';
 
 const clamp = (n) => Math.max(0, Math.min(1, n));
 
@@ -12,8 +14,23 @@ export function mouseGain(frameWidth, speedPxPerMs) {
   return base + accel * t * t * (3 - 2 * t);
 }
 
+// Slow aiming moves the pointer by less than the finger, so one desktop pixel can be reached.
+export function fineAimGain(speedPxPerMs) {
+  const t = clamp((speedPxPerMs - 0.02) / 0.12);
+  return 0.35 + 0.65 * t * t * (3 - 2 * t);
+}
+
+export function swipeDirection(dx, dy) {
+  const ax = Math.abs(dx);
+  const ay = Math.abs(dy);
+  if (Math.max(ax, ay) < 50 || Math.max(ax, ay) < Math.min(ax, ay) * 1.5) return null;
+  if (ax > ay) return dx < 0 ? 'left' : 'right';
+  return dy < 0 ? 'up' : 'down';
+}
+
 export function installTouchInput({
   stage,
+  video,
   zoom,
   touchViewer,
   touchCursor,
@@ -35,8 +52,10 @@ export function installTouchInput({
   releaseLatchedCodes,
   onBeforePaste,
   onRemoteClipboardAction,
+  onThreeFingerSwipe,
 }) {
   const { latched } = state;
+  const magnifier = touchViewer && video ? createMagnifier({ stage, video, zoom, state }) : null;
   const mouseDock = document.getElementById('mouseDock');
   const statsHud = document.getElementById('statsHud');
   let dockRect = null;
@@ -184,7 +203,9 @@ export function installTouchInput({
         const instSpeed = dist / dtMs;
         mouseVelEma = mouseVelEma > 0 ? mouseVelEma * 0.55 + instSpeed * 0.45 : instSpeed;
       }
-      g = mouseGain(frame.width, mouseVelEma);
+      g = mouseGain(frame.width, mouseVelEma) * feel.speed;
+      if (feel.fineAim) g *= fineAimGain(mouseVelEma);
+      magnifier?.aim(mouseVelEma);
     } else {
       mouseLastTs = now;
       mouseVelEma = 0;
@@ -193,16 +214,17 @@ export function installTouchInput({
       x: clamp(state.pos.x + (dx * g) / frame.width),
       y: clamp(state.pos.y + (dy * g) / frame.height),
     };
-    if (zoom.isZoomed && (dx || dy)) {
+    if ((zoom.isZoomed || zoom.keyboardInset > 0) && (dx || dy)) {
       const sx = frame.left + frame.width * state.pos.x;
       const sy = frame.top + frame.height * state.pos.y;
       const margin = Math.min(32, viewport.width * 0.12, viewport.height * 0.12);
+      const visibleBottom = viewport.bottom - (zoom.keyboardInset || 0);
       let panX = 0,
         panY = 0;
       if (sx < viewport.left + margin) panX = viewport.left + margin - sx;
       else if (sx > viewport.right - margin) panX = viewport.right - margin - sx;
       if (sy < viewport.top + margin) panY = viewport.top + margin - sy;
-      else if (sy > viewport.bottom - margin) panY = viewport.bottom - margin - sy;
+      else if (sy > visibleBottom - margin) panY = visibleBottom - margin - sy;
       if (panX || panY) zoom.panBy(panX, panY);
     }
     renderCursor();
@@ -651,6 +673,10 @@ export function installTouchInput({
       clearTimeout(holdTimer);
       if (event.targetTouches.length) return;
       if (gesture.drag) endDrag();
+      else if (gesture.count === 3 && !zoom.isZoomed && gesture.moved) {
+        const direction = swipeDirection(gesture.last.x - gesture.start.x, gesture.last.y - gesture.start.y);
+        if (direction) onThreeFingerSwipe?.(direction);
+      }
       else if (gesture.kind === 'oneHandZoom') {
         zoom.settle?.();
       } else if (gesture.kind === 'pinch' || gesture.kind === 'pan') {
@@ -744,6 +770,7 @@ export function installTouchInput({
     moveMouse,
     flushPendingTap,
     cancelGesture() {
+      magnifier?.hide();
       clearPendingTap();
       mouseLastTs = 0;
       mouseVelEma = 0;

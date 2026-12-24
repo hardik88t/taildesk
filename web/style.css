@@ -1156,7 +1156,9 @@ body.view-mode {
     box-shadow 0.2s cubic-bezier(0.22, 1, 0.36, 1),
     background-color 0.2s cubic-bezier(0.22, 1, 0.36, 1);
 }
-#dockKeyboard {
+#dockKeyboard,
+#deckButton {
+  --dock-x: 101px;
   position: absolute;
   z-index: 2;
   left: 50%;
@@ -1179,42 +1181,24 @@ body.view-mode {
   user-select: none;
   -webkit-user-select: none;
   opacity: 1;
-  transform: translate3d(101px, 0, 0) scale(1);
+  transform: translate3d(var(--dock-x), 0, 0) scale(1);
   will-change: transform, opacity;
   transition:
     opacity 0.18s ease,
     transform 0.3s cubic-bezier(0.22, 1, 0.36, 1);
 }
-#dockKeyboard.dock-hidden {
-  opacity: 0;
-  transform: translate3d(101px, 18px, 0) scale(0.86);
-  pointer-events: none;
-}
-#viewer:has(#mouseDock.dragging) #dockKeyboard {
-  opacity: 0;
-  transform: translate3d(101px, 0, 0) scale(0.86);
-  pointer-events: none;
-}
-#dockKeyboard:active {
-  transform: translate3d(101px, 0, 0) scale(0.94);
-  background: rgba(59, 130, 246, 0.36);
-  border-color: rgba(96, 165, 250, 0.65);
+#deckButton {
+  --dock-x: -147px;
 }
 @media (min-width: 390px) {
   #mouseDock {
     --dock-scale: 1.12;
   }
   #dockKeyboard {
-    transform: translate3d(112px, 0, 0) scale(1);
+    --dock-x: 112px;
   }
-  #dockKeyboard.dock-hidden {
-    transform: translate3d(112px, 18px, 0) scale(0.86);
-  }
-  #viewer:has(#mouseDock.dragging) #dockKeyboard {
-    transform: translate3d(112px, 0, 0) scale(0.86);
-  }
-  #dockKeyboard:active {
-    transform: translate3d(112px, 0, 0) scale(0.94);
+  #deckButton {
+    --dock-x: -158px;
   }
 }
 @media (min-width: 430px) {
@@ -1222,33 +1206,240 @@ body.view-mode {
     --dock-scale: 1.16;
   }
   #dockKeyboard {
-    transform: translate3d(116px, 0, 0) scale(1);
+    --dock-x: 116px;
   }
-  #dockKeyboard.dock-hidden {
-    transform: translate3d(116px, 18px, 0) scale(0.86);
-  }
-  #viewer:has(#mouseDock.dragging) #dockKeyboard {
-    transform: translate3d(116px, 0, 0) scale(0.86);
-  }
-  #dockKeyboard:active {
-    transform: translate3d(116px, 0, 0) scale(0.94);
+  #deckButton {
+    --dock-x: -162px;
   }
 }
 #dockKeyboard.dock-solo {
-  transform: translate3d(-23px, 0, 0) scale(1);
+  --dock-x: 6px;
 }
-#dockKeyboard.dock-solo.dock-hidden {
-  transform: translate3d(-23px, 18px, 0) scale(0.86);
+#deckButton.dock-solo {
+  --dock-x: -52px;
 }
-#dockKeyboard.dock-solo:active {
-  transform: translate3d(-23px, 0, 0) scale(0.94);
+#dockKeyboard:active,
+#deckButton:active {
+  transform: translate3d(var(--dock-x), 0, 0) scale(0.94);
+  background: rgba(59, 130, 246, 0.36);
+  border-color: rgba(96, 165, 250, 0.65);
 }
-#dockKeyboard[hidden] {
+#dockKeyboard.dock-hidden,
+#deckButton.dock-hidden {
+  opacity: 0;
+  transform: translate3d(var(--dock-x), 18px, 0) scale(0.86);
+  pointer-events: none;
+}
+#viewer:has(#mouseDock.dragging) :is(#dockKeyboard, #deckButton) {
+  opacity: 0;
+  transform: translate3d(var(--dock-x), 0, 0) scale(0.86);
+  pointer-events: none;
+}
+#dockKeyboard[hidden],
+#deckButton[hidden] {
   display: none;
 }
-#dockKeyboard .icon {
+#dockKeyboard .icon,
+#deckButton .icon {
   width: 20px;
   height: 20px;
+}
+#magnifier {
+  position: absolute;
+  z-index: 7;
+  top: 0;
+  left: 0;
+  width: 148px;
+  height: 148px;
+  border-radius: 50%;
+  border: 2px solid rgba(255, 255, 255, 0.85);
+  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.55);
+  pointer-events: none;
+}
+#magnifier[hidden] {
+  display: none;
+}
+#controlDeck {
+  position: fixed;
+  z-index: 6;
+  left: 0;
+  right: 0;
+  bottom: var(--kb-offset, 0px);
+  max-width: 560px;
+  margin: 0 auto;
+  padding: 8px max(10px, env(safe-area-inset-right)) calc(10px + env(safe-area-inset-bottom)) max(10px, env(safe-area-inset-left));
+  background: rgba(20, 20, 24, 0.94);
+  border-top: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 16px 16px 0 0;
+  user-select: none;
+  -webkit-user-select: none;
+}
+#controlDeck[hidden] {
+  display: none;
+}
+#controlDeck button {
+  min-width: 0;
+  min-height: 42px;
+  padding: 0 6px;
+  border-radius: 9px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: rgba(255, 255, 255, 0.08);
+  color: #f4f4f5;
+  font-size: 13.5px;
+  font-weight: 560;
+  touch-action: manipulation;
+}
+#controlDeck button:active {
+  background: rgba(255, 255, 255, 0.2);
+}
+#controlDeck button[aria-pressed='true'],
+#controlDeck .deckPrimary {
+  background: rgba(59, 130, 246, 0.42);
+  border-color: rgba(96, 165, 250, 0.65);
+  color: #dbeafe;
+}
+#controlDeck button.locked,
+#keyBar button.locked {
+  background: #3b82f6;
+  color: #ffffff;
+}
+.deckTabs {
+  display: flex;
+  gap: 4px;
+  margin-bottom: 8px;
+}
+#controlDeck .deckTabs button {
+  flex: 1 1 auto;
+  border-color: transparent;
+}
+#controlDeck .deckTabs button[aria-pressed='false'] {
+  background: transparent;
+  color: #a1a1aa;
+}
+#controlDeck .deckTabs .deckClose {
+  flex: none;
+  width: 44px;
+  background: transparent;
+  font-size: 18px;
+}
+.deckBody {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  max-height: min(290px, 46vh);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.deckRow {
+  display: flex;
+  flex: none;
+  gap: 6px;
+}
+.deckRow > button {
+  flex: 1 1 0;
+}
+.deckMods {
+  position: sticky;
+  z-index: 1;
+  top: 0;
+  background: #141418;
+}
+.deckGrid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+}
+#controlDeck .deckGrid button {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  min-height: 54px;
+  padding: 4px;
+}
+.deckTileName {
+  font-size: 13px;
+  line-height: 1.15;
+  overflow-wrap: anywhere;
+}
+.deckTileKeys {
+  max-width: 100%;
+  overflow: hidden;
+  color: #a1a1aa;
+  font-size: 10.5px;
+  font-weight: 450;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+#controlDeck .deckQuiet {
+  background: transparent;
+  color: #a1a1aa;
+}
+.deckKeys {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 6px;
+}
+.deckScroll {
+  display: flex;
+  flex: none;
+  gap: 6px;
+  overflow-x: auto;
+}
+#controlDeck .deckScroll button {
+  flex: none;
+  width: 52px;
+  touch-action: pan-x;
+}
+#controlDeck :is(textarea, select, input[type='text']) {
+  min-width: 0;
+  padding: 9px 11px;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  border-radius: 10px;
+  background: #09090b;
+  color: #f4f4f5;
+  font: 16px/1.4 system-ui, sans-serif;
+  user-select: text;
+  -webkit-user-select: text;
+}
+#controlDeck textarea {
+  width: 100%;
+  resize: none;
+}
+.deckNew > input {
+  flex: 1 1 0;
+}
+.deckToggle,
+.deckSpeed {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 46px;
+  font-size: 14px;
+}
+.deckToggle > span {
+  display: grid;
+  flex: 1;
+}
+.deckToggle small {
+  color: #a1a1aa;
+  font-size: 12px;
+}
+.deckToggle input {
+  width: 22px;
+  height: 22px;
+  accent-color: #3b82f6;
+}
+.deckSpeed input {
+  flex: 1;
+  min-width: 0;
+  accent-color: #3b82f6;
+}
+.deckSpeed output {
+  width: 38px;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
 }
 #mouseDock .mouseKey {
   min-width: 0;

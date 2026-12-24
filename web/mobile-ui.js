@@ -1,3 +1,4 @@
+import { installControlDeck } from './control-deck.js';
 import { t } from './i18n.js';
 
 const $ = (id) => document.getElementById(id);
@@ -18,11 +19,15 @@ export function installMobileUI({
   save,
   closePanel,
   restoreStageFocus,
+  showToast,
 }) {
   const mouseDock = $('mouseDock');
   const dockKeyboard = $('dockKeyboard');
   const mouseButton = $('mouseButton');
   const keyBar = $('keyBar');
+  const deckButton = $('deckButton');
+  const deckEl = $('controlDeck');
+  let deck = null;
   const softKeyboard = $('softKeyboard');
 
   function setClass(node, name, on) {
@@ -44,23 +49,30 @@ export function installMobileUI({
     if (!touchViewer) {
       mouseDock.hidden = true;
       if (dockKeyboard) dockKeyboard.hidden = true;
+      if (deckButton) deckButton.hidden = true;
       return;
     }
     const prefs = getPrefs();
     if (!prefs) return;
     const mouseOn = prefs.touch !== 'direct';
     const kbOpen = !keyBar.hidden;
+    const covered = kbOpen || Boolean(deck?.isOpen());
     if (draggingCount === 0) {
       mouseDock.style.transition = '';
       mouseDock.style.transform = '';
     }
-    setDockHidden(mouseDock, !mouseOn || kbOpen);
+    setDockHidden(mouseDock, !mouseOn || covered);
     mouseDock.hidden = false;
     if (dockKeyboard) {
       setClass(dockKeyboard, 'dock-solo', !mouseOn);
-      setDockHidden(dockKeyboard, kbOpen);
+      setDockHidden(dockKeyboard, covered);
       dockKeyboard.setAttribute('aria-pressed', String(kbOpen));
       dockKeyboard.hidden = false;
+    }
+    if (deckButton) {
+      setClass(deckButton, 'dock-solo', !mouseOn);
+      setDockHidden(deckButton, covered);
+      deckButton.hidden = false;
     }
     mouseButton.setAttribute('aria-pressed', String(mouseOn));
     if (mouseOn) input.showCursor();
@@ -289,7 +301,10 @@ export function installMobileUI({
     if (window.scrollY !== 0 || window.scrollX !== 0) window.scrollTo(0, 0);
     const { currentWidth, currentHeight, kbOffset } = currentKeyboardMetrics();
     keyBar.style.setProperty('--kb-offset', kbOffset + 'px');
-    if (keyBar.hidden) {
+    deckEl?.style.setProperty('--kb-offset', kbOffset + 'px');
+    if (deck?.isTyping()) {
+      cancelKbDismissTimer();
+    } else if (keyBar.hidden) {
       cancelKbDismissTimer();
       fullViewportHeight = currentHeight;
       if (currentWidth > 0 && currentHeight > 0) {
@@ -351,7 +366,8 @@ export function installMobileUI({
     const barHeight = keyBar.offsetHeight || 82;
     const rowHeight = keyBar.firstElementChild?.offsetHeight || 32;
     const rowMargin = rowHeight + 4;
-    const inset = keyBar.hidden ? 0 : kbOffset + barHeight;
+    const deckHeight = deck?.isOpen() ? deckEl.offsetHeight : 0;
+    const inset = !keyBar.hidden ? kbOffset + barHeight : deckHeight ? kbOffset + deckHeight : 0;
     zoom?.setKeyboardInset?.(inset, input.getAnchorClientY?.(), rowMargin);
   }
   if (touchViewer) {
@@ -367,7 +383,9 @@ export function installMobileUI({
   input.onModifiersChange = () => {
     for (const [code, b] of modButtons) {
       b.setAttribute('aria-pressed', String(input.hasModifier(code)));
+      b.classList.toggle('locked', input.isModifierLocked(code));
     }
+    deck?.refreshModifiers();
   };
 
   function buildKeyBar() {
@@ -425,7 +443,7 @@ export function installMobileUI({
       b.type = 'button';
       b.setAttribute('aria-pressed', String(input.hasModifier(code)));
       preventBlur(b);
-      b.onclick = () => input.toggleModifier(code);
+      b.onclick = () => input.tapModifier(code);
       modButtons.set(code, b);
       row.append(b);
     };
@@ -469,6 +487,7 @@ export function installMobileUI({
 
   softKeyboard.addEventListener('focus', () => {
     if (!touchViewer) return;
+    deck?.close();
     cancelKbDismissTimer();
     hadVisibleKeyboard = false;
     const currentWidth = window.innerWidth || 0;
@@ -500,6 +519,21 @@ export function installMobileUI({
       e.stopPropagation();
       toggleSoftKeyboard();
     };
+  }
+
+  if (touchViewer && deckButton && deckEl) {
+    deck = installControlDeck({
+      button: deckButton,
+      deck: deckEl,
+      input,
+      getHost,
+      showToast,
+      onLayout() {
+        closePanel();
+        refreshTouchMode();
+        syncKeyBarPosition();
+      },
+    });
   }
 
   return { refreshTouchMode };
